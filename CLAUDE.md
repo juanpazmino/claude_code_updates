@@ -110,7 +110,7 @@ python email_template.py                # Render email_sample.html for review on
 |---|---|---|
 | `collect_anthropic_blog()` | `anthropic.com/news` (direct scrape) | Uses semantic `<time>` + heading/`<span>`/`img[alt]` elements; accepts any internal path with a `<time>` element (not just `/news/`); no keyword filter — all items on the page are included; sorted by date desc; top 10 |
 | `collect_anthropic_engineering()` | `anthropic.com/engineering` (direct scrape) | No dates on listing page — all items assigned today's date; `seen_urls.json` prevents repeats across runs; top 8 posts; General News only; scored as `official_sources` (baseline 50) |
-| `collect_claude_release_notes()` | `support.claude.com/en/articles/12138966-release-notes` | Intercom HTML, `h3` = date, bold text = title; top 7 entries; 2 most recent always pinned in General News |
+| `collect_claude_release_notes()` | `claude.com/changelog` (the old support.claude.com page redirects here since 2026-12-04) | one `article[data-post]` per entry: `postDate` span = date, `h2 a` = title + own URL, `summary` = content; top 7 entries; 2 most recent always pinned in General News |
 | `collect_changelog()` | Raw `CHANGELOG.md` from GitHub | Parses `## X.Y.Z` blocks; top 5 versions; each version gets unique URL anchor (`#X-Y-Z`) |
 | `collect_chase_ai()` | `chaseai.io/blog` | Uses `img[alt]` for clean article title (avoids tag-noise from `get_text()`) |
 | `collect_chase_ai_youtube()` | YouTube channel Atom RSS feed | Uses hardcoded `CHASE_AI_YOUTUBE_CHANNEL_ID` from config; falls back to page scrape if missing |

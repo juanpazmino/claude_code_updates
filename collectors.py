@@ -4,6 +4,7 @@ import logging
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
+from urllib.parse import urljoin
 
 import requests
 from bs4 import BeautifulSoup
@@ -177,7 +178,12 @@ def collect_changelog():
 
 
 def collect_claude_release_notes():
-    """Fetch recent entries from Claude's official release notes page."""
+    """Fetch recent entries from Claude's official changelog (claude.com/changelog).
+
+    Since 2026-12-04 the old Intercom release-notes page redirects here. Each entry
+    is an <article data-post> with its own date, title link and summary, so every
+    item now carries its own URL instead of sharing the page URL.
+    """
     items = []
     MAX_ENTRIES = 7
 
@@ -186,59 +192,27 @@ def collect_claude_release_notes():
         resp.raise_for_status()
         soup = BeautifulSoup(resp.text, "html.parser")
 
-        for h3 in soup.find_all("h3"):
+        for post in soup.select("article[data-post]"):
             if len(items) >= MAX_ENTRIES:
                 break
-            date_text = h3.get_text(strip=True)
+            link = post.select_one("h2 a[href]")
+            date_tag = post.select_one("[class*='postDate']")
+            if not link or not date_tag:
+                continue
             try:
-                entry_date = datetime.strptime(date_text, "%B %d, %Y").replace(tzinfo=timezone.utc)
+                entry_date = datetime.strptime(date_tag.get_text(strip=True), "%b %d, %Y").replace(tzinfo=timezone.utc)
             except ValueError:
                 continue
 
-            # Collect paragraph divs that follow this h3's parent div
-            parent_div = h3.parent
-            paragraphs = []
-            for sibling in parent_div.next_siblings:
-                if not hasattr(sibling, "find_all"):
-                    continue
-                # Stop at the next date heading (h3 or h2)
-                if sibling.find(["h2", "h3"]):
-                    break
-                if "intercom-interblocks-paragraph" in sibling.get("class", []):
-                    text = sibling.get_text(separator=" ", strip=True)
-                    if text:
-                        paragraphs.append(text)
-
-            if not paragraphs:
-                continue
-
-            content = "\n".join(paragraphs)[:2000]
-
-            # Use first bold text as title, fall back to date string
-            first_bold = None
-            for p in paragraphs:
-                # Bold text in the paragraph was <b>...</b>, get_text strips tags
-                # Re-parse to find actual <b> tags
-                break
-            bold_tag = None
-            for sibling in parent_div.next_siblings:
-                if not hasattr(sibling, "find"):
-                    continue
-                if sibling.find(["h2", "h3"]):
-                    break
-                bold_tag = sibling.find("b")
-                if bold_tag:
-                    first_bold = bold_tag.get_text(strip=True)
-                    break
-
-            title = first_bold or date_text
+            summary = post.select_one("[class*='summary']")
+            content = summary.get_text(separator=" ", strip=True)[:2000] if summary else ""
 
             items.append({
-                "title": title,
+                "title": link.get_text(strip=True),
                 "date": entry_date.isoformat(),
                 "content": content,
                 "source": "Claude Release Notes",
-                "url": config.CLAUDE_RELEASE_NOTES_URL,
+                "url": urljoin(config.CLAUDE_RELEASE_NOTES_URL, link["href"]),
             })
 
         logger.info(f"Claude release notes: found {len(items)} recent entry(ies)")
