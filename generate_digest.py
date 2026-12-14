@@ -13,8 +13,13 @@ import json
 import logging
 import os
 import re
+import smtplib
+import ssl
 import sys
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
+
+import certifi
 
 import collectors
 import config
@@ -240,6 +245,39 @@ def _parse_section_items(content, section_title):
     return "".join(items)
 
 
+def _alert_owner(silent):
+    """Email the owner (not subscribers) that an always-on source returned 0.
+
+    A broken scraper does not raise, it returns an empty list. That zero used to
+    hide behind other sources' news for days (Release Notes, 4-14 Dec 2026), so
+    every run checks it and says so. Reads GMAIL_USER + GMAIL_APP_PASSWORD from the
+    environment (loaded by dotenv); if they are missing the alert is only logged.
+    """
+    user = os.environ.get("GMAIL_USER")
+    password = (os.environ.get("GMAIL_APP_PASSWORD") or "").replace(" ", "")
+    if not (user and password):
+        logger.warning("Alert not emailed: GMAIL_USER / GMAIL_APP_PASSWORD missing.")
+        return
+
+    msg = EmailMessage()
+    msg["Subject"] = f"Digest: silent source ({', '.join(silent)})"
+    msg["From"] = user
+    msg["To"] = user
+    msg.set_content(
+        f"Today's run got 0 items from: {', '.join(silent)}.\n"
+        "These sources always list something, so the collector is probably broken "
+        "(page moved or redesigned). Check updates.log and the source URL in config.py."
+    )
+    try:
+        context = ssl.create_default_context(cafile=certifi.where())
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=context) as server:
+            server.login(user, password)
+            server.send_message(msg)
+        logger.info("Silent-source alert emailed to the owner.")
+    except Exception as e:  # an alert failure must never stop the digest
+        logger.warning(f"Silent-source alert failed to send: {e}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Generate Claude Code Daily Digest")
     parser.add_argument("--collect", action="store_true", help="Only collect, skip summarize")
@@ -253,6 +291,15 @@ def main():
     items = collectors.collect_all()
     logger.info(f"Total items collected: {len(items)}")
 
+    # Always-on sources list something every day, even if already published.
+    # A zero from one of them means a broken collector: alert on every run, not
+    # only on empty days, so other sources' news can't hide it.
+    silent = [s for s in config.ALWAYS_ON_SOURCES if not any(i["source"] == s for i in items)]
+    if silent:
+        logger.warning(f"Silent always-on sources: {', '.join(silent)}")
+        if not (args.collect or args.dry_run):
+            _alert_owner(silent)
+
     # Never publish an item twice. Collectors like the Chase AI blog return their
     # whole index stamped with today's date, and seen_urls.json forgets after 30
     # days, so old posts came back as "new". knowledge.json never expires: any
@@ -264,7 +311,7 @@ def main():
     fresh = [i for i in items
              if _publish_key(i) not in published and _release_version(i) not in published_versions]
     logger.info(f"Already published, dropped: {len(items) - len(fresh)}")
-    collected, items = items, fresh
+    items = fresh
 
     if args.collect:
         print(json.dumps(items, indent=2, default=str))
@@ -275,7 +322,6 @@ def main():
     # run_updates.sh sends the short "you're up to date" email. If a source that
     # always lists something came back empty, the day is broken: exit 1, no email.
     if not items:
-        silent = [s for s in config.ALWAYS_ON_SOURCES if not any(i["source"] == s for i in collected)]
         if silent:
             logger.warning(f"No new items and silent sources ({', '.join(silent)}) — skipping digest, deploy and email.")
             sys.exit(1)
