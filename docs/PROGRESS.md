@@ -27,5 +27,5 @@
 | 2026-07-24 | Added `privacy.html` and linked it from the subscribe form |
 | 2026-07-24 | Hardened the chat assistant against scraped-content injection and link poisoning (commit `8878505`) |
 | 2026-07-25 | Documented the Buttondown newsletter in CLAUDE.md |
-| 2026-08-02 | Newsletter reparto changed from 2 features + 2 news to 3 features + 1 news; verified by content against the day's real digest and re-sent to the (single) subscriber |
+| 2026-08-02 | Newsletter reparto changed from 2 features + 2 news to 3 features + 1 news; verified by content against the day's real digest and re-sent |
 | 2026-08-02 | Reconciled this plan with reality: Phase 3.5 (chat assistant) added retroactively, Phase 4 marked live, RSS feed moved into Phase 5 |

@@ -1,114 +1,110 @@
-# Claude Code Daily Digest
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.jpg">
+  <img src="docs/readme/banner-light.jpg" alt="Claude Code Daily Digest. What changed in Claude Code, every day at noon.">
+</picture>
 
-A self-updating web page that collects, summarizes, and publishes daily Claude Code updates. Runs locally with Python + Anthropic API, deploys to Vercel as a static site.
+Claude Code ships almost daily, and the news lands in ten different places. This project reads them all, keeps what is new, and publishes it as one page and one email.
+
+Online since March 2026. Nobody writes it by hand.
+
+### [Read today's digest →](https://www.claudecodedigest.com/)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/site-dark.jpg">
+  <img src="docs/readme/site-light.jpg" alt="The digest page for December 18, 2026, with that day's new features">
+</picture>
+
+## Three ways to read it
+
+| | |
+|---|---|
+| **The page** | New features, general news, the latest version and a tip of the day. Every item links to its source. |
+| **The email** | A shorter cut: up to four items, sent after the page is live. On a day with nothing new, it says so in a few lines. |
+| **The assistant** | Ask about Claude Code in your language. It answers from what the digest has published so far. |
+
+<table>
+  <tr>
+    <td width="58%" valign="top"><img src="docs/readme/email.jpg" alt="The daily email with four items"></td>
+    <td width="42%" valign="top"><img src="docs/readme/chat.jpg" alt="The assistant's welcome screen"></td>
+  </tr>
+</table>
 
 ## How it works
 
-```
-LOCAL (cron/manual)                   VERCEL (static hosting)
-─────────────────                     ──────────────────────
-python generate_digest.py             public/
-  → collectors.collect_all()            → index.html  (designed page)
-  → summarizer_v2.summarize()          → digest.json (generated data)
-  → tips.get_tip_of_the_day()
-  → writes public/digest.json
-  → vercel deploy --prod
-```
-
-1. **Collect** — Fetches updates from GitHub Releases, Anthropic Blog, Claude Release Notes, Docs Changelog, and Chase AI Blog
-2. **Summarize** — Sends collected items to Anthropic Sonnet 5 for a concise newsletter-style summary
-3. **Deploy** — Writes `public/digest.json` and deploys the static site to Vercel
-
-## File structure
-
-```
-├── .env                   # ANTHROPIC_API_KEY (gitignored)
-├── .env.example           # Required env vars reference
-├── .gitignore
-├── .vercelignore
-├── README.md
-├── vercel.json
-├── package.json           # Vercel CLI (local dependency)
-├── requirements.txt
-├── config.py              # Settings
-├── collectors.py          # Source collectors
-├── summarizer_v2.py       # Anthropic Sonnet 5 summarization (active)
-├── summarizer.py          # Legacy Ollama summarizer (kept for reference)
-├── tips.py                # Daily tips rotation
-├── generate_digest.py     # Entry point
-├── run_updates.sh         # Runner with deploy
-└── public/
-    ├── index.html         # Static web page
-    └── digest.json        # Generated data (gitignored)
+```mermaid
+flowchart LR
+    A[10 sources] --> B[Collect]
+    B --> C{Anything new?}
+    C -- yes --> D[Claude Sonnet 5<br>writes the summary]
+    D --> E[Page on Vercel]
+    E --> F[Email]
+    C -- no --> G{Did the key<br>sources answer?}
+    G -- yes --> H[Quiet-day email]
+    G -- no --> I[Nothing goes out,<br>I get an alert]
+    D --> K[(Archive)]
+    K --> L[Assistant<br>Claude Haiku 4.5]
 ```
 
-## Setup
+A scheduled job on a Mac runs the whole pipeline at noon, Barcelona time. No framework, no database: Python scripts, one HTML page, one serverless function and a JSON archive.
 
-### Prerequisites
+## The decisions behind it
 
-- Python 3.10+
-- Anthropic API key ([console.anthropic.com](https://console.anthropic.com))
-- [Vercel CLI](https://vercel.com/docs/cli) (installed locally via `npm install`)
+Calling a model is the easy part. Most of the work went into what happens around it.
 
-### Install
-
-```bash
-cd "Claude Code Updates"
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-npm install
-```
-
-### Configure API key
-
-```bash
-cp .env.example .env
-# Edit .env and set ANTHROPIC_API_KEY=your_key_here
-```
-
-### Link Vercel project
-
-```bash
-npx vercel link
-```
-
-## Usage
-
-### Run manually
-
-```bash
-source .venv/bin/activate
-python generate_digest.py           # Generate digest
-npx vercel deploy --prod --yes      # Deploy to Vercel
-```
-
-### Run with script
-
-```bash
-./run_updates.sh
-```
-
-### Schedule via cron
-
-```bash
-crontab -e
-# Add:
-0 8 * * * /full/path/to/Claude\ Code\ Updates/run_updates.sh
-```
-
-### CLI options
-
-```bash
-python generate_digest.py --collect    # Only collect, print raw items
-python generate_digest.py --dry-run    # Collect + summarize, don't write file
-```
+- **A quiet day is not a broken day.** Three sources always list something. If one comes back empty, a scraper has probably broken: I get an alert, and readers never get a false "nothing new today".
+- **Nothing is published twice.** Every candidate is checked against the full archive, not just last week's.
+- **Empty releases are left out.** If the whole note says "Bug fixes and reliability improvements", there is nothing to tell you.
+- **The model does not choose the version number.** Plain code reads it from the releases, because a fact should not depend on a summary.
+- **The assistant cannot send you to an invented link.** Code checks every URL against the archive before it reaches the screen.
+- **Scraped text is data, not instructions.** Titles from the open web are cleaned before the assistant reads them, and it is told never to obey them.
 
 ## Sources
 
-- [Claude Code GitHub Releases](https://github.com/anthropics/claude-code/releases)
-- [Anthropic Blog](https://www.anthropic.com/news)
-- [Claude Release Notes](https://support.claude.com/en/articles/12138966-release-notes)
-- [Anthropic Docs Changelog](https://code.claude.com/docs/en/changelog)
-- [claude.dev](https://claude.dev/) — blog of Anthropic's developers
-- [Chase AI Blog](https://www.chaseai.io/blog)
+**Official:** [Claude Code releases](https://github.com/anthropics/claude-code/releases) · [Claude Code changelog](https://code.claude.com/docs/en/changelog) · [Claude release notes](https://claude.com/changelog) · [Anthropic news](https://www.anthropic.com/news) · [Anthropic engineering](https://www.anthropic.com/engineering) · [claude.dev](https://claude.dev/)
+
+**Community:** [Chase AI blog](https://www.chaseai.io/blog) · [Chase AI on YouTube](https://www.youtube.com/@Chase-H-AI/videos) · [Tyler Germain's gists](https://gist.github.com/tylergermain) · [Hacker News](https://news.ycombinator.com/)
+
+## Inside the repo
+
+| File | What it does |
+|---|---|
+| `collectors.py` | One collector per source |
+| `generate_digest.py` | Runs the pipeline and decides what is new |
+| `summarizer_v2.py` | Writes the summaries with Claude |
+| `email_template.py` · `send_email.py` | Build and send the email through Buttondown |
+| `api/chat.js` | The assistant |
+| `public/` | The page |
+| `run_updates.sh` | The daily run: generate, deploy, send |
+
+<details>
+<summary>Commands for local work</summary>
+
+<br>
+
+Needs Python 3.10+ and an Anthropic API key in `.env` (see `.env.example`).
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+python generate_digest.py --collect    # list what is new, no model call
+python generate_digest.py --dry-run    # collect and summarize, publish nothing
+```
+
+`run_updates.sh` is the production run: it deploys the site and emails the subscribers.
+
+</details>
+
+## Who builds this
+
+**Juan Pazmino B**, AI Consultant in Barcelona. I help teams put AI to work on the tasks that eat their week, and this digest is one of mine. More at [juanpazminob.com](https://juanpazminob.com).
+
+## Rights
+
+The code is here to be read, not reused. If you want to use a part of it, write to info@juanpazminob.com.
+
+Titles and linked content belong to their authors. That includes the entries in `knowledge.json`.
+
+This is an independent project, not affiliated with or endorsed by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic, PBC.
+
+*© 2026 Juan Pazmino B. All rights reserved.*
