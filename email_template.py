@@ -230,8 +230,9 @@ def render_email_html(digest):
     gracefully (empty sections/tip are simply omitted).
 
     The email is intentionally shorter than the site: "New Features" and
-    "General News" are merged into one "News & Features" section (first 3
-    features + first news item, 4 total) with a section-level CTA back to the
+    "General News" are merged into one "News & Features" section (up to 3
+    features, then news up to 4 items total; official news goes before Hacker
+    News) with a section-level CTA back to the
     site for anyone who wants the rest. "New Versions" is dropped entirely —
     version bumps read as noise in an inbox digest.
     """
@@ -241,16 +242,18 @@ def render_email_html(digest):
 
     features = next((s for s in sections if s["heading"] == "New Features"), None) or {"items": []}
     news = next((s for s in sections if s["heading"] == "General News"), None) or {"items": []}
+    # Hacker News only fills the slots official sources leave empty (stable sort)
+    news_items = sorted(news["items"], key=lambda i: "Hacker News" in i["link_text"])
     # Same link twice (the summarizer listed one item in both sections) is shown once
     seen_links = set()
     merged_items = []
-    for item in features["items"][:3] + news["items"]:
+    for item in features["items"][:3] + news_items:
         link = item.get("link_href") or item.get("title")
         if link in seen_links:
             continue
         seen_links.add(link)
         merged_items.append(item)
-        if len(merged_items) == len(features["items"][:3]) + 1:
+        if len(merged_items) == 4:
             break
 
     sections_html = ""

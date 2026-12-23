@@ -111,6 +111,20 @@ def _release_version(item):
     return None
 
 
+def _is_empty_release(item):
+    """True when a release's whole note is "Bug fixes and reliability improvements".
+
+    Several versions in a row can ship with only that line, and each one became a
+    near-identical feature (2.1.356 and 2.1.357, 2026-12-23). The whole note must
+    match, not just contain the phrase: any extra line keeps the release.
+    """
+    if _release_version(item) is None:
+        return False
+    note = re.sub(r"^#.*$", "", item.get("content") or "", flags=re.MULTILINE)  # drop headings
+    words = " ".join(re.findall(r"[a-z0-9]+", note.lower()))
+    return words == "bug fixes and reliability improvements"
+
+
 def _save_knowledge(items, today):
     """Append newly published items to the permanent knowledge.json archive, deduped by URL.
 
@@ -299,6 +313,14 @@ def main():
         logger.warning(f"Silent always-on sources: {', '.join(silent)}")
         if not (args.collect or args.dry_run):
             _alert_owner(silent)
+
+    # Releases with nothing to tell are dropped here, per source and before the
+    # version matching below, so an empty GitHub note never hides a changelog entry
+    # that does have content. They are not archived: if the notes are filled in
+    # later, the release can still be published.
+    for item in filter(_is_empty_release, items):
+        logger.info(f"Release without content, dropped: {_release_version(item)} ({item['source']})")
+    items = [i for i in items if not _is_empty_release(i)]
 
     # Never publish an item twice. Collectors like the Chase AI blog return their
     # whole index stamped with today's date, and seen_urls.json forgets after 30
