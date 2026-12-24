@@ -32,9 +32,8 @@ Online since March 2026. Nobody writes it by hand.
 ## How it works
 
 ```mermaid
-flowchart TD
-    A[10 sources] --> B[Collect]
-    B --> C{Anything new?}
+flowchart LR
+    A[Collect from<br>10 sources] --> C{Anything new?}
     C -- yes --> D[Claude Sonnet 5<br>writes the summary]
     D --> E[Page on Vercel]
     E --> F[Email]
@@ -43,6 +42,10 @@ flowchart TD
     G -- no --> I[Nothing goes out,<br>I get an alert]
     D --> K[(Archive)]
     K --> L[Assistant<br>Claude Haiku 4.5]
+    %% Invisible boxes: they keep GitHub's zoom buttons off the last column
+    F & L & H & I ~~~ Y[" "] ~~~ Z[" "]
+    style Y fill:none,stroke:none
+    style Z fill:none,stroke:none
 ```
 
 A scheduled job on a Mac runs the whole pipeline at noon, Barcelona time. No framework, no database: Python scripts, one HTML page, one serverless function and a JSON archive.
