@@ -119,9 +119,9 @@ function dropUnknownLinks(text) {
     if (label?.includes('://')) return ' ';
     const target = (url ?? match).replace(/[.,;:]+$/, '');
     if (ALLOWED_URLS.has(target)) return match;
-    // No brackets, and hair spaces around (they end a URL, unlike U+200B): the label must not join its
-    // neighbours into a new URL or a new link.
-    return label ? `\u200A${label.replace(/[[\]]/g, '')}\u200A` : ' ';
+    // Brackets become hair spaces, and the label gets one on each side. They end a
+    // URL (U+200B does not); deleting instead would join the pieces into a new one.
+    return label ? `\u200A${label.replace(/[[\]]/g, '\u200A')}\u200A` : ' ';
   });
 }
 
