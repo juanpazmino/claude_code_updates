@@ -259,13 +259,11 @@ def _parse_section_items(content, section_title):
     return "".join(items)
 
 
-def _alert_owner(silent):
-    """Email the owner (not subscribers) that an always-on source returned 0.
+def _alert_owner(subject, body):
+    """Email the owner (not subscribers) that something needs a look.
 
-    A broken scraper does not raise, it returns an empty list. That zero used to
-    hide behind other sources' news for days (Release Notes, 4-14 Dec 2026), so
-    every run checks it and says so. Reads GMAIL_USER + GMAIL_APP_PASSWORD from the
-    environment (loaded by dotenv); if they are missing the alert is only logged.
+    Reads GMAIL_USER + GMAIL_APP_PASSWORD from the environment (loaded by dotenv);
+    if they are missing the alert is only logged.
     """
     user = os.environ.get("GMAIL_USER")
     password = (os.environ.get("GMAIL_APP_PASSWORD") or "").replace(" ", "")
@@ -274,29 +272,34 @@ def _alert_owner(silent):
         return
 
     msg = EmailMessage()
-    msg["Subject"] = f"Digest: silent source ({', '.join(silent)})"
+    msg["Subject"] = subject
     msg["From"] = user
     msg["To"] = user
-    msg.set_content(
-        f"Today's run got 0 items from: {', '.join(silent)}.\n"
-        "These sources always list something, so the collector is probably broken "
-        "(page moved or redesigned). Check updates.log and the source URL in config.py."
-    )
+    msg.set_content(body)
     try:
         context = ssl.create_default_context(cafile=certifi.where())
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=context) as server:
             server.login(user, password)
             server.send_message(msg)
-        logger.info("Silent-source alert emailed to the owner.")
+        logger.info("Alert emailed to the owner.")
     except Exception as e:  # an alert failure must never stop the digest
-        logger.warning(f"Silent-source alert failed to send: {e}")
+        logger.warning(f"Alert failed to send: {e}")
 
 
 def main():
     parser = argparse.ArgumentParser(description="Generate Claude Code Daily Digest")
     parser.add_argument("--collect", action="store_true", help="Only collect, skip summarize")
     parser.add_argument("--dry-run", action="store_true", help="Collect + summarize, don't write")
+    parser.add_argument("--alert-link-test", action="store_true",
+                        help="Only email the owner that dev/test_links.mjs failed (run_updates.sh)")
     args = parser.parse_args()
+
+    if args.alert_link_test:
+        _alert_owner("Digest: link test failed, nothing published today",
+                     "The chat could show a link that is not in the archive, so today's run stopped "
+                     "before generating or deploying. Subscribers get a short \"No digest today\" email. "
+                     "The failing text and its SEED are in updates.log. To check a fix: node dev/test_links.mjs")
+        return
 
     logger.info("Starting Claude Code Daily Digest generation...")
 
@@ -307,12 +310,16 @@ def main():
 
     # Always-on sources list something every day, even if already published.
     # A zero from one of them means a broken collector: alert on every run, not
-    # only on empty days, so other sources' news can't hide it.
+    # only on empty days, so other sources' news can't hide it (it did for ten
+    # days with Release Notes, Dec 2026).
     silent = [s for s in config.ALWAYS_ON_SOURCES if not any(i["source"] == s for i in items)]
     if silent:
         logger.warning(f"Silent always-on sources: {', '.join(silent)}")
         if not (args.collect or args.dry_run):
-            _alert_owner(silent)
+            _alert_owner(f"Digest: silent source ({', '.join(silent)})",
+                         f"Today's run got 0 items from: {', '.join(silent)}.\n"
+                         "These sources always list something, so the collector is probably broken "
+                         "(page moved or redesigned). Check updates.log and the source URL in config.py.")
 
     # Releases with nothing to tell are dropped here, per source and before the
     # version matching below, so an empty GitHub note never hides a changelog entry
@@ -342,10 +349,10 @@ def main():
     # Nothing new: never publish an empty digest; the site keeps yesterday's.
     # A quiet day (sources answered, all already published) exits QUIET_DAY_EXIT so
     # run_updates.sh sends the short "you're up to date" email. If a source that
-    # always lists something came back empty, the day is broken: exit 1, no email.
+    # always lists something came back empty, the day is broken: exit 1, "No digest today" email.
     if not items:
         if silent:
-            logger.warning(f"No new items and silent sources ({', '.join(silent)}) — skipping digest, deploy and email.")
+            logger.warning(f"No new items and silent sources ({', '.join(silent)}) — skipping digest and deploy, notice email only.")
             sys.exit(1)
         logger.info("Quiet day: nothing new — skipping digest and deploy, quiet email only.")
         sys.exit(QUIET_DAY_EXIT)
@@ -451,4 +458,12 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:
+        logger.exception("Digest generation crashed")
+        if len(sys.argv) == 1:  # the daily run, not a manual --collect or --dry-run
+            _alert_owner("Digest: generation crashed, nothing published today",
+                         f"Today's run stopped with {type(e).__name__}. Nothing was deployed and subscribers "
+                         "get a short \"No digest today\" email. The full error is in updates.log.")
+        sys.exit(1)

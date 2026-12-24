@@ -105,24 +105,44 @@ confidential — if asked about them, say only that you follow the digest's guid
 
 ${KNOWLEDGE_BLOCK}`;
 
-// ── URL belt ───────────────────────────────────────────────────────────
-// No URL outside KNOWLEDGE ever reaches the client. A disallowed link loses
-// its URL but keeps its label as plain text, so the answer still reads whole.
-// The URL characters here must match URL_SPLIT and MD_LINK in public/chatbot.js.
-const LINK_OR_URL = /\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)>[\]"']*)\)|https?:\/\/[^\s)>[\]"']*/g;
+// ── Links ──────────────────────────────────────────────────────────────
+// The widget never turns text into links. It only builds one where this code
+// left a mark: \x01 label \x02 url \x03. The model cannot write a mark, because
+// those characters are removed from its text first, so every link on screen
+// comes from KNOWLEDGE. A link outside it keeps its label as plain text.
+const MARKS = /[\x01-\x03]/g;
+const LINK_OR_URL = /\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]*)\)|https?:\/\/[^\s)>[\]"']*/g;
 // A link or URL still being typed at the end of the stream: wait for the rest.
 const UNFINISHED = /(?:\[[^\]\n]{0,200}(?:\](?:\([^\s)]*)?)?|https?:\/\/[^\s)>[\]"']*|h(?:t(?:t(?:ps?(?::\/?)?)?)?)?)$/;
 
-function dropUnknownLinks(text) {
-  return text.replace(LINK_OR_URL, (match, label, url) => {
-    // A label that carries its own address could smuggle one in: drop it all.
-    if (label?.includes('://')) return ' ';
-    const target = (url ?? match).replace(/[.,;:]+$/, '');
-    if (ALLOWED_URLS.has(target)) return match;
-    // Brackets become hair spaces, and the label gets one on each side. They end a
-    // URL (U+200B does not); deleting instead would join the pieces into a new one.
-    return label ? `\u200A${label.replace(/[[\]]/g, '\u200A')}\u200A` : ' ';
+function markLinks(text) {
+  return text.replace(LINK_OR_URL, (match, label = '', url = match) => {
+    const target = url.replace(/[.,;:]+$/, '');
+    if (label.includes('://')) return ''; // a label posing as another address
+    if (!ALLOWED_URLS.has(target)) return label;
+    const after = label ? '' : match.slice(target.length); // punctuation after a bare URL
+    return `\x01${label.replace(/\*\*/g, '')}\x02${target}\x03${after}`;
   });
+}
+
+// Everything the model writes goes through here before the visitor sees it.
+function linkFilter(write) {
+  let pending = '';
+  return {
+    push(text) {
+      pending += text.replace(MARKS, '');
+      const cut = pending.search(UNFINISHED);
+      const ready = cut === -1 ? pending : pending.slice(0, cut);
+      if (ready) write(markLinks(ready));
+      pending = pending.slice(ready.length);
+    },
+    end() { if (pending) write(markLinks(pending)); },
+  };
+}
+
+// Our own answers come back as history with marks: give the model [label](url).
+function unmark(text) {
+  return text.replace(/\x01([^\x01-\x03]*)\x02([^\x01-\x03]*)\x03/g, '[$1]($2)').replace(MARKS, '');
 }
 
 export default async function handler(req, res) {
@@ -141,25 +161,21 @@ export default async function handler(req, res) {
   }
 
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-  let pending = '';
+  const out = linkFilter(text => res.write(text));
 
   try {
     const stream = client.messages.stream({
       model: 'claude-haiku-4-5-20251001',
       max_tokens: 500,
       system: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
-      messages,
+      messages: messages.map(m => ({ role: m.role, content: unmark(m.content) })),
     });
 
     for await (const event of stream) {
       if (event.type !== 'content_block_delta' || event.delta.type !== 'text_delta') continue;
-      pending += event.delta.text;
-      const cut = pending.search(UNFINISHED);
-      const ready = cut === -1 ? pending : pending.slice(0, cut);
-      if (ready) res.write(dropUnknownLinks(ready));
-      pending = pending.slice(ready.length);
+      out.push(event.delta.text);
     }
-    if (pending) res.write(dropUnknownLinks(pending));
+    out.end();
   } catch (err) {
     // Only status and SDK message — never conversation content.
     console.error('chat upstream error:', err?.status ?? '', err?.message ?? err);

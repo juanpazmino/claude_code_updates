@@ -37,9 +37,9 @@ collect (10 sources) → seen-items filter → select features + news → summar
 6. `generate_digest.py` converts markdown → HTML, adds tip-of-the-day, writes `public/digest.json`
 7. `generate_digest.py` saves selected feature URLs + top 5 shown news URLs to `seen_urls.json` (30-day TTL) so next run prefers fresh items
 8. `generate_digest.py` appends published items to `knowledge.json` (permanent archive, deduped by URL — feeds the chat assistant)
-9. `run_updates.sh` runs the pipeline + `npx vercel deploy --prod --yes --scope juan-pazmino-bs-projects`
+9. `run_updates.sh` first runs `dev/test_links.mjs` (chat link rule; a failure stops the run, alerts the owner and sends subscribers the short "No digest today" email, `send_email.py --failed`), then the pipeline + `npx vercel deploy --prod --yes --scope juan-pazmino-bs-projects`
 10. `run_updates.sh` then runs `send_email.py` — renders `public/digest.json` into an email-safe template and broadcasts it to Buttondown subscribers, **after** the deploy so the "read more" link points at a live site
-11. **Quiet day** (every source answered, nothing new): `generate_digest.py` exits 3 → no deploy, the site keeps the last digest, and `send_email.py --quiet` sends a short "Quiet day. You're up to date." email with the tip. If a source in `config.ALWAYS_ON_SOURCES` came back empty, the day counts as broken (exit 1): no deploy, no email.
+11. **Quiet day** (every source answered, nothing new): `generate_digest.py` exits 3 → no deploy, the site keeps the last digest, and `send_email.py --quiet` sends a short "Quiet day. You're up to date." email with the tip. If a source in `config.ALWAYS_ON_SOURCES` came back empty, the day counts as broken (exit 1): no deploy, the owner is alerted and subscribers get the short "No digest today" email (`send_email.py --failed`). A crash in `generate_digest.py` does the same.
 
 ### Section definitions
 
@@ -61,7 +61,7 @@ npx vercel deploy --prod --yes --scope juan-pazmino-bs-projects  # Deploy to Ver
 # generate_digest.command              # macOS double-click launcher (runs full pipeline)
 node dev/server.mjs                    # Local chat dev server (emulates the Vercel Function, serves public/, needs .env)
 python backfill_knowledge.py           # One-off: rebuild knowledge.json from seen_urls.json (already run 2026-07-22)
-python send_email.py                    # Render digest.json → email + broadcast to Buttondown (guards: degraded / double-send)
+python send_email.py                    # Render digest.json → email + broadcast to Buttondown (guard: double-send)
 python email_template.py                # Render email_sample.html for review only (does not send)
 ```
 
@@ -91,14 +91,15 @@ python email_template.py                # Render email_sample.html for review on
 ### Chat assistant (Asistente IA)
 
 - `api/chat.js` — Vercel Function (Node ESM), sole holder of `ANTHROPIC_API_KEY` on the server side; streams Haiku 4.5 with the full `knowledge.json` inlined in the system prompt (`cache_control: ephemeral`); replies in the user's language; in-memory rate limit 20 req/10 min per IP; request validation (max 24 messages; 1000 chars per user message, 4000 per assistant message)
-- **URL belt**: deterministic server-side filter — any URL the model emits that is not in `knowledge.json`'s allow-list never reaches the client: the link loses its address, keeps its label as plain text, and the answer continues
+- **Links by construction**: the server marks each link that is in `knowledge.json` with control characters it first removes from the model's text; the widget builds links only from those marks and never from plain text. An unlisted link keeps its label as plain text
 - `public/chatbot.js` / `chatbot.css` — floating widget cloned from the juanpazminob.com chatbot (same φ-spiral icon, same architecture: zero innerHTML, model text via `textContent` only, iOS visualViewport handling); `cb-` class prefix; visible "Asistente IA" label (EU AI Act Art. 50); reads the page's theme vars so both themes stay in sync
+- `dev/test_links.mjs` — joins the real server filter and the real widget and tries to get an unlisted link through (~6 s, no API). Run it after any edit to `api/chat.js` or `public/chatbot.js`
 - `dev/server.mjs` — local harness emulating the Vercel Function; `KNOWLEDGE_PATH` env var can point it at a fixture
 
 ### Newsletter (Buttondown)
 
 - `email_template.py` — renders email-safe HTML from a `public/digest.json`-shaped dict: `render_email_html(digest)` + `get_subject_line(date_display)`. Table-based layout, inline styles, flattened **opaque light-mode** brand colors (email clients ignore CSS vars and `prefers-color-scheme`); Georgia stands in for Fraunces, Arial for Jost, Courier for IBM Plex Mono. The email is deliberately shorter than the site: **New Features** + **General News** are merged into one **News & Features** section (up to 3 features, then news up to 4 items total, official sources before Hacker News) and **New Versions** is dropped. The "News & Features" label + date live in the email header, so the merged section is rendered with `show_heading=False`. `python email_template.py` writes `email_sample.html` for visual review (gitignored, never committed).
-- `send_email.py` — run by `run_updates.sh` after the deploy. `POST https://api.buttondown.com/v1/emails` (Token auth), `status: "about_to_send"` to broadcast, **plus header `X-Buttondown-Live-Dangerously: true`** (required the first time a key sends under Buttondown API version `2026-04-01`, which made `draft` the default — see Gotchas). Two guards: (1) skip if the digest is degraded (⚠️ marker in `summary_html`); (2) skip if today's `date_display` is already recorded in `.email_sent.json` (gitignored double-send marker). Loads `BUTTONDOWN_API_KEY` from `.env`, never logs it; all failures log a warning and return without raising, so a Buttondown error never kills the pipeline.
+- `send_email.py` — run by `run_updates.sh` after the deploy. `POST https://api.buttondown.com/v1/emails` (Token auth), `status: "about_to_send"` to broadcast, **plus header `X-Buttondown-Live-Dangerously: true`** (required the first time a key sends under Buttondown API version `2026-04-01`, which made `draft` the default — see Gotchas). One guard: skip if today's `date_display` is already recorded in `.email_sent.json` (gitignored double-send marker). Loads `BUTTONDOWN_API_KEY` from `.env`, never logs it; all failures log a warning and return without raising, so a Buttondown error never kills the pipeline.
 - Subscribe form (`public/index.html`, `.subscribe-section`) — native `<form>` POST to `https://buttondown.com/api/emails/embed-subscribe/pazmino`; **no serverless proxy** (the embed endpoint is public, so there is no key to hide). `form-action 'self' https://buttondown.com` is added to the CSP in `vercel.json`. Double opt-in is ON in Buttondown (GDPR consent). The consent line links to `/privacy.html`.
 - `public/privacy.html` — static GDPR/LOPDGDD privacy page reusing `index.html`'s design system (dual-theme, Fraunces/IBM Plex Mono/Jost, grain + vignette, theme toggle, footer + Fibonacci). Covers newsletter (email + consent), analytics, chat assistant, processors (Buttondown/Vercel/Anthropic), international transfers, retention, rights + AEPD. Contact: `info@juanpazminob.com`. Linked from the subscribe form's consent line.
 - Buttondown email template = **Classic** (single title, content **left-aligned**), chosen over **Modern** (centered but renders the subject twice — its header prints newsletter-name + date as an eyebrow that duplicates our "name · date" subject). Toggle in Buttondown dashboard → Settings → Email. Accent color set to `#897246`.
@@ -148,7 +149,7 @@ python email_template.py                # Render email_sample.html for review on
 ## Gotchas
 
 - **CSP blocks external images and scripts** — `vercel.json` sets `img-src 'self'` and `script-src 'self' 'unsafe-inline'`; any `<img>` or `<script src>` pointing to an external domain silently fails. Exception: `/_vercel/` paths (analytics, speed insights) are proxied same-origin by Vercel and work without CSP changes. Update headers in `vercel.json` before adding any other external resources.
-- **Summarizer failure is graceful but silent** — if the Anthropic API call fails, `summarizer_v2.py` returns a raw feature dump with a ⚠️ prefix; the pipeline still writes and deploys a degraded digest without erroring out.
+- **A summarizer failure stops the edition** — if the Anthropic API call fails, `summarizer_v2.py` logs it and re-raises: nothing is written, archived or deployed, the owner is alerted and subscribers get the "No digest today" email. The news stays new for the next run.
 - **Only top 5 optional news items reach the LLM** — `optional_parts = news_pool[:5]` in `summarizer_v2.py`; items ranked 6+ are never summarized regardless of score, making the two-tier sort in `generate_digest.py` load-bearing.
 - **`LOOKBACK_HOURS` is asymmetric** — GitHub Releases uses exactly `LOOKBACK_HOURS` (24h); HN uses `LOOKBACK_HOURS * 2` (48h). Changing the value in `config.py` does not affect all sources equally.
 - **Vercel CLI requires `--scope` in non-interactive mode** — always include `--scope juan-pazmino-bs-projects`; omitting it causes a new project to be created instead of deploying to `claude-code-digest`. `.vercel/project.json` is committed (whitelisted in `.gitignore`) so the correct project link is always present.

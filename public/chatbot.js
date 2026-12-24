@@ -20,10 +20,9 @@
     error: "I'm not available right now. Try again in a moment.",
   };
 
-  var URL_SPLIT = /(https?:\/\/[^\s)>[\]"']+)/g;
-  // Labeled link from the model: [Title](https://...). Bounded label, no
-  // line breaks; the URL admits no spaces or ')'.
-  var MD_LINK = /\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)>[\]"']+)\)/g;
+  // A link from the server: \x01 label \x02 url \x03 (see api/chat.js). Nothing
+  // else in the text ever becomes a link.
+  var LINK_MARK = /\x01([^\x01-\x03]*)\x02(https?:\/\/[^\x01-\x03]+)\x03/;
 
   // ── Session state (survives navigation, dies with the tab) ──
   var state;
@@ -129,8 +128,7 @@
     return m;
   }
 
-  // Text for a bare or labeled link: the model's title if given, else the
-  // page slug or hostname.
+  // Text for a link that came without a title: the page slug or hostname.
   function anchorLabel(url) {
     try {
       var u = new URL(url);
@@ -140,40 +138,27 @@
     } catch (e) { return url; }
   }
 
-  // Shared safe anchor: label via textContent (el), href via property —
-  // never innerHTML. Without a label, falls back to anchorLabel's slug.
+  // The only place that creates links: label via textContent (el), href via
+  // property — never innerHTML.
   function appendLink(div, url, label) {
-    url = url.replace(/[.,;:]+$/, '');
     var a = el('a', 'cb-link', label || anchorLabel(url));
     a.href = url;
     a.target = '_blank'; a.rel = 'noopener';
     div.appendChild(a);
   }
 
-  // Segment with no labeled links: bare URLs become hyperlinks, rest is text.
-  function renderPlainSegment(div, text) {
-    text.split(URL_SPLIT).forEach(function (part, i) {
-      if (!part) return;
-      if (i % 2) appendLink(div, part); // split() puts matched URLs at the odd positions
-      else div.appendChild(document.createTextNode(part));
-    });
-  }
-
-  // Renders the bot's text: the model's [Title](url) links first, then any
-  // bare URLs. Only text nodes + <a> elements built by code — never innerHTML.
-  function renderLinks(div, fullText) {
-    var last = 0, m;
-    MD_LINK.lastIndex = 0;
-    while ((m = MD_LINK.exec(fullText)) !== null) {
-      if (m.index > last) renderPlainSegment(div, fullText.slice(last, m.index));
-      appendLink(div, m[2], m[1]);
-      last = m.index + m[0].length;
+  function renderLinks(div, text) {
+    // split() gives text, label, url, text, label, url, text…
+    var parts = text.split(LINK_MARK);
+    for (var i = 0; i < parts.length; i += 3) {
+      // A mark cut by the network shows nothing until the rest arrives.
+      var plain = parts[i].replace(/\x01[^\x03]*$/, '');
+      if (plain) div.appendChild(document.createTextNode(plain));
+      if (i + 2 < parts.length) appendLink(div, parts[i + 2], parts[i + 1]);
     }
-    if (last < fullText.length) renderPlainSegment(div, fullText.slice(last));
   }
 
-  // The server appends this mark when it fails. Only the end counts: removing it
-  // mid-text would join its neighbours into a URL the server never checked.
+  // The server appends this mark when it fails.
   function stripError(text) {
     return text.replace(/\n\[\[ERROR\]\]$/, '');
   }
@@ -183,7 +168,7 @@
   function renderBotText(div, fullText) {
     div.textContent = '';
     fullText
-      .replace(/^#{1,6} +(.+)$/gm, function (_, h) { return '**' + h.replace(/\*\*/g, '\u200A') + '**'; })
+      .replace(/^#{1,6} +(.+)$/gm, function (_, h) { return '**' + h.replace(/\*\*/g, '') + '**'; })
       .split(/\*\*([^\n]+?)\*\*/)
       .forEach(function (part, i) {
         // split() puts the captured bold text at the odd positions

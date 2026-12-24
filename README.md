@@ -39,7 +39,7 @@ flowchart LR
     E --> F[Email]
     C -- no --> G{Did the key<br>sources answer?}
     G -- yes --> H[Quiet-day email]
-    G -- no --> I[Nothing goes out,<br>I get an alert]
+    G -- no --> I[Short notice goes out,<br>I get an alert]
     D --> K[(Archive)]
     K --> L[Assistant<br>Claude Haiku 4.5]
     %% Invisible boxes: they keep GitHub's zoom buttons off the last column

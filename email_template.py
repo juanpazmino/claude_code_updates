@@ -194,13 +194,22 @@ def _render_section(section, cta_html="", show_heading=True):
     )
 
 
-def _render_quiet():
-    """Body for a quiet day: sources checked, nothing new since the last digest."""
+# Days without a digest: (title, text)
+NOTICES = {
+    "quiet": ("Quiet day. You're up to date.",
+              "No new Claude Code features or news since the last digest. We checked every source today."),
+    "failed": ("No digest today.",
+               "We couldn't prepare today's edition. Anything new will be in the next one."),
+}
+
+
+def _render_notice(kind):
+    title, text = NOTICES[kind]
     return f"""
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 36px;">
       <tr><td style="padding:24px 0 0;">
-        <div style="font-family:{SERIF};font-style:italic;font-size:22px;line-height:1.3;color:{TEXT};margin:0 0 10px;">Quiet day. You're up to date.</div>
-        <div style="font-family:{SANS};font-size:14px;line-height:1.6;color:{MUTED};">No new Claude Code features or news since the last digest. We checked every source today.</div>
+        <div style="font-family:{SERIF};font-style:italic;font-size:22px;line-height:1.3;color:{TEXT};margin:0 0 10px;">{title}</div>
+        <div style="font-family:{SANS};font-size:14px;line-height:1.6;color:{MUTED};">{text}</div>
       </td></tr>
     </table>"""
 
@@ -260,8 +269,8 @@ def render_email_html(digest):
     if merged_items:
         merged_section = {"heading": "News & Features", "items": merged_items}
         sections_html = _render_section(merged_section, show_heading=False)
-    elif digest.get("quiet"):
-        sections_html = _render_quiet()
+    elif digest.get("notice"):
+        sections_html = _render_notice(digest["notice"])
 
     tip_html = _render_tip(tip)
     cta_html = _render_cta() if merged_items else ""

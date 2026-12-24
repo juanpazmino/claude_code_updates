@@ -12,6 +12,18 @@ echo "$(date): Starting Claude Code Daily Digest" >> "$LOG_FILE"
 
 source "$VENV"
 cd "$SCRIPT_DIR"
+
+# The chat must never show a link outside the archive. If that test fails, stop
+# before generating: nothing is archived, so today's news is still new next run.
+node dev/test_links.mjs 2>&1 | tee -a "$LOG_FILE"
+if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+    echo "$(date): Link test failed — nothing generated or deployed" >> "$LOG_FILE"
+    python generate_digest.py --alert-link-test 2>&1 | tee -a "$LOG_FILE"
+    python send_email.py --failed 2>&1 | tee -a "$LOG_FILE"
+    echo "---" >> "$LOG_FILE"
+    exit 0
+fi
+
 python generate_digest.py 2>&1 | tee -a "$LOG_FILE"
 # PIPESTATUS[0] is python's exit code (plain $? would be tee's).
 STATUS=${PIPESTATUS[0]}
@@ -26,9 +38,11 @@ if [ "$STATUS" -eq 3 ]; then
     exit 0
 fi
 
-# Stop if generation failed or a source went silent: no empty site, no email.
+# Stop if generation failed or a source went silent: no empty site, and
+# subscribers get the "No digest today" notice (generate_digest.py alerted the owner).
 if [ "$STATUS" -ne 0 ]; then
-    echo "$(date): No digest generated — skipping deploy and email" >> "$LOG_FILE"
+    echo "$(date): No digest generated — no deploy, sending the notice" >> "$LOG_FILE"
+    python send_email.py --failed 2>&1 | tee -a "$LOG_FILE"
     echo "---" >> "$LOG_FILE"
     exit 0
 fi

@@ -131,5 +131,6 @@ def summarize(items, feature_items=None, news_items=None, pinned_news_items=None
         logger.info(f"Anthropic summarization complete ({len(summary)} chars)")
         return summary
     except Exception as e:
+        # No summary, no edition: the run stops before writing or archiving anything
         logger.error(f"Anthropic summarization failed: {e}")
-        return f"⚠️ Summarization unavailable. Raw updates:\n\n{feature_text}"
+        raise

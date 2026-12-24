@@ -4,13 +4,9 @@
 Run after a successful `npx vercel deploy` in run_updates.sh, so subscribers
 never get a link to a site that isn't live yet.
 
-Two guards prevent an unwanted send:
-  1. Degraded-digest guard — skip if the summarizer fell back to its
-     ⚠️ failure marker (see CLAUDE.md "Summarizer failure is graceful but
-     silent"). Never email a raw feature dump.
-  2. Double-send guard — skip if today's digest date is already recorded in
-     .email_sent.json (gitignored), so a re-run of the pipeline can't send
-     the same digest twice.
+Double-send guard: skip if today's digest date is already recorded in
+.email_sent.json (gitignored), so a re-run of the pipeline can't send the same
+digest twice.
 
 `--quiet` sends the short "you're up to date" email for a day with nothing
 new (no digest.json is read; the same double-send guard applies).
@@ -45,10 +41,6 @@ DIGEST_PATH = os.path.join(ROOT, "public", "digest.json")
 SENT_MARKER_PATH = os.path.join(ROOT, ".email_sent.json")
 BUTTONDOWN_API_URL = "https://api.buttondown.com/v1/emails"
 
-# summarizer_v2.py prefixes a degraded (API-failure) summary with this marker —
-# it survives markdown_to_html() unescaped since html.escape() doesn't touch it.
-DEGRADED_MARKER = "⚠️"
-
 
 def _load_sent_marker():
     """Return the last-sent digest's date_display, or None if never sent."""
@@ -66,20 +58,20 @@ def _save_sent_marker(date_display):
         json.dump({"last_sent_date": date_display}, f, indent=2)
 
 
-def _quiet_digest():
-    """Digest-shaped dict for a quiet day: today's date and tip, no items."""
+def _notice_digest(kind):
+    """Digest-shaped dict for a day without digest ("quiet" or "failed"): date and tip, no items."""
     tip = get_tip_of_the_day()
     return {
         "date_display": datetime.now(timezone.utc).strftime("%B %d, %Y"),
         "summary_html": "",
         "tip": {"command": tip["command"], "description": tip["description"]},
-        "quiet": True,
+        "notice": kind,
     }
 
 
-def send_email(quiet=False):
-    if quiet:
-        digest = _quiet_digest()
+def send_email(notice=None):
+    if notice:
+        digest = _notice_digest(notice)
     else:
         try:
             with open(DIGEST_PATH) as f:
@@ -88,14 +80,9 @@ def send_email(quiet=False):
             logger.warning(f"Could not read {DIGEST_PATH}: {e}")
             return
 
-    # Guard 1: never email a degraded digest.
-    if DEGRADED_MARKER in digest.get("summary_html", ""):
-        logger.warning("Digest is degraded (⚠️ marker present) — skipping email send.")
-        return
-
     date_display = digest.get("date_display", "")
 
-    # Guard 2: never send the same day's digest twice.
+    # Never send the same day's digest twice.
     if date_display and _load_sent_marker() == date_display:
         logger.warning(f"Digest for {date_display} was already sent — skipping.")
         return
@@ -133,5 +120,6 @@ def send_email(quiet=False):
 
 
 if __name__ == "__main__":
-    # --quiet: no digest today (generate_digest.py exited QUIET_DAY_EXIT), send the short notice
-    send_email(quiet="--quiet" in sys.argv)
+    # Days without a digest still get a short notice. --quiet: nothing new today.
+    # --failed: run_updates.sh stopped before publishing.
+    send_email(notice="quiet" if "--quiet" in sys.argv else "failed" if "--failed" in sys.argv else None)
