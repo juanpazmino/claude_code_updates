@@ -32,7 +32,7 @@ Online since March 2026. Nobody writes it by hand.
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
     A[10 sources] --> B[Collect]
     B --> C{Anything new?}
     C -- yes --> D[Claude Sonnet 5<br>writes the summary]
