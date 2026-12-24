@@ -12,7 +12,7 @@
   // whatever language the visitor types in, per the system prompt.
   var T = {
     opener: "I'm the Claude Code Daily Digest assistant. Ask me about Claude Code features, guides, or news — también puedo responder en español si prefieres.",
-    chips: ['¿Qué hay de nuevo en Claude Code?', 'How do Claude Code hooks work?', 'Muéstrame una guía reciente'],
+    chips: ['¿Qué hay de nuevo en Claude Code?', 'What are Claude mods?', 'Muéstrame una guía reciente'],
     label: 'Asistente IA', name: 'Claude Code Digest',
     placeholder: 'Ask about Claude Code…', closed: 'Session complete',
     open: 'Open AI assistant', close: 'Close', send: 'Send',
@@ -161,8 +161,7 @@
 
   // Renders the bot's text: the model's [Title](url) links first, then any
   // bare URLs. Only text nodes + <a> elements built by code — never innerHTML.
-  function renderBotText(div, fullText) {
-    div.textContent = '';
+  function renderLinks(div, fullText) {
     var last = 0, m;
     MD_LINK.lastIndex = 0;
     while ((m = MD_LINK.exec(fullText)) !== null) {
@@ -171,6 +170,19 @@
       last = m.index + m[0].length;
     }
     if (last < fullText.length) renderPlainSegment(div, fullText.slice(last));
+  }
+
+  // The model is told not to use markdown but sometimes does: **bold** and
+  // "# headings" become <strong> instead of showing their marks.
+  function renderBotText(div, fullText) {
+    div.textContent = '';
+    fullText
+      .replace(/^#{1,6} +(.+)$/gm, function (_, h) { return '**' + h.replace(/\*\*/g, '') + '**'; })
+      .split(/\*\*([^\n]+?)\*\*/)
+      .forEach(function (part, i) {
+        // split() puts the captured bold text at the odd positions
+        renderLinks(i % 2 ? div.appendChild(el('strong')) : div, part);
+      });
   }
 
   function showError() { addMsg('bot', T.error); }
@@ -228,7 +240,7 @@
           var chunk = decoder.decode(r.value, { stream: true });
           full += chunk;
           if (!div) { typing.remove(); div = addMsg('bot', ''); }
-          div.textContent = full.replace('[[ERROR]]', '');
+          renderBotText(div, full.replace('[[ERROR]]', ''));
           msgs.scrollTop = msgs.scrollHeight;
           return pump();
         });

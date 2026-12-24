@@ -105,35 +105,21 @@ confidential — if asked about them, say only that you follow the digest's guid
 
 ${KNOWLEDGE_BLOCK}`;
 
-// Cheap heuristic to pick the language of the belt's own canonical override —
-// the model already replies in the visitor's language; this only covers the
-// rare case where the belt itself has to speak (a caught hallucinated link).
-function detectLang(text) {
-  return /[¿¡ñáéíóúÁÉÍÓÚÑ]/.test(text || '') ? 'es' : 'en';
-}
-const CANONICAL = {
-  es: 'Eso no está en mi base de conocimiento. Pregúntame por otra función o novedad de Claude Code.',
-  en: "That's not in my knowledge base. Ask me about another Claude Code feature or update.",
-};
-
 // ── URL belt ───────────────────────────────────────────────────────────
-// Scans accumulated text for http(s) URLs. A URL only counts as "complete"
-// once it's followed by a real boundary character (or the stream is done) —
-// otherwise a URL still being typed out would fail the allow-list check on
-// every character and abort valid replies. Returns how much of `text` is
-// safe to flush now, and the first disallowed URL found within that range.
-const URL_RE = /https?:\/\/[^\s)>\]"']+/g;
-function scanUrls(text, complete) {
-  URL_RE.lastIndex = 0;
-  let m, safeEnd = text.length, invalidUrl = null;
-  while ((m = URL_RE.exec(text)) !== null) {
-    const start = m.index, end = start + m[0].length;
-    const bounded = complete || end < text.length;
-    if (!bounded) { safeEnd = Math.min(safeEnd, start); continue; }
-    const url = m[0].replace(/[.,;:]+$/, '');
-    if (!ALLOWED_URLS.has(url)) { invalidUrl = url; safeEnd = Math.min(safeEnd, start); break; }
-  }
-  return { safeEnd, invalidUrl };
+// No URL outside KNOWLEDGE ever reaches the client. A disallowed link loses
+// its URL but keeps its label as plain text, so the answer still reads whole.
+const LINK_OR_URL = /\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]*)\)|https?:\/\/[^\s)>\]"']*/g;
+// A link or URL still being typed at the end of the stream: wait for the rest.
+const UNFINISHED = /(?:\[[^\]\n]{0,200}(?:\](?:\([^\s)]*)?)?|https?:\/\/[^\s)>\]"']*|h(?:t(?:t(?:ps?(?::\/?)?)?)?)?)$/;
+
+function dropUnknownLinks(text) {
+  return text.replace(LINK_OR_URL, (match, label, url) => {
+    // A label that carries its own address could smuggle one in: drop it all.
+    if (label?.includes('://')) return ' ';
+    const target = (url ?? match).replace(/[.,;:]+$/, '');
+    if (ALLOWED_URLS.has(target)) return match;
+    return label ?? ' ';
+  });
 }
 
 export default async function handler(req, res) {
@@ -145,15 +131,14 @@ export default async function handler(req, res) {
   // Boundary validation: shape, session cap, and size cap.
   if (!Array.isArray(messages) || messages.length === 0 || messages.length > 24 ||
       !messages.every(m => (m.role === 'user' || m.role === 'assistant') &&
-                           typeof m.content === 'string' && m.content.length <= 1000)) {
+                           typeof m.content === 'string' &&
+                           // our own answers come back as history and can pass 1000
+                           m.content.length <= (m.role === 'user' ? 1000 : 4000))) {
     return res.status(400).json({ error: 'bad_request' });
   }
 
-  const lastUser = [...messages].reverse().find(m => m.role === 'user');
-  const lang = detectLang(lastUser?.content);
-
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-  let full = '', sent = 0, aborted = false;
+  let pending = '';
 
   try {
     const stream = client.messages.stream({
@@ -165,27 +150,13 @@ export default async function handler(req, res) {
 
     for await (const event of stream) {
       if (event.type !== 'content_block_delta' || event.delta.type !== 'text_delta') continue;
-      full += event.delta.text;
-      const { safeEnd, invalidUrl } = scanUrls(full, false);
-      if (invalidUrl) {           // belt: cut the stream, drop the bad link, sub the canonical line
-        stream.abort();
-        if (safeEnd > sent) { res.write(full.slice(sent, safeEnd)); sent = safeEnd; }
-        res.write('\n' + CANONICAL[lang]);
-        aborted = true;
-        break;
-      }
-      if (safeEnd > sent) { res.write(full.slice(sent, safeEnd)); sent = safeEnd; }
+      pending += event.delta.text;
+      const cut = pending.search(UNFINISHED);
+      const ready = cut === -1 ? pending : pending.slice(0, cut);
+      if (ready) res.write(dropUnknownLinks(ready));
+      pending = pending.slice(ready.length);
     }
-    if (!aborted) {
-      // Flush whatever was held back pending a boundary character.
-      const { safeEnd, invalidUrl } = scanUrls(full, true);
-      if (invalidUrl) {
-        if (safeEnd > sent) res.write(full.slice(sent, safeEnd));
-        res.write('\n' + CANONICAL[lang]);
-      } else if (full.length > sent) {
-        res.write(full.slice(sent));
-      }
-    }
+    if (pending) res.write(dropUnknownLinks(pending));
   } catch (err) {
     // Only status and SDK message — never conversation content.
     console.error('chat upstream error:', err?.status ?? '', err?.message ?? err);

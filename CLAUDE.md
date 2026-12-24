@@ -90,8 +90,8 @@ python email_template.py                # Render email_sample.html for review on
 
 ### Chat assistant (Asistente IA)
 
-- `api/chat.js` — Vercel Function (Node ESM), sole holder of `ANTHROPIC_API_KEY` on the server side; streams Haiku 4.5 with the full `knowledge.json` inlined in the system prompt (`cache_control: ephemeral`); replies in the user's language; in-memory rate limit 20 req/10 min per IP; request validation (max 24 messages × 1000 chars)
-- **URL belt**: deterministic server-side filter — any URL the model emits that is not in `knowledge.json`'s allow-list is cut from the stream before reaching the client and replaced with a canonical "not in my knowledge" line (language-matched)
+- `api/chat.js` — Vercel Function (Node ESM), sole holder of `ANTHROPIC_API_KEY` on the server side; streams Haiku 4.5 with the full `knowledge.json` inlined in the system prompt (`cache_control: ephemeral`); replies in the user's language; in-memory rate limit 20 req/10 min per IP; request validation (max 24 messages; 1000 chars per user message, 4000 per assistant message)
+- **URL belt**: deterministic server-side filter — any URL the model emits that is not in `knowledge.json`'s allow-list never reaches the client: the link loses its address, keeps its label as plain text, and the answer continues
 - `public/chatbot.js` / `chatbot.css` — floating widget cloned from the juanpazminob.com chatbot (same φ-spiral icon, same architecture: zero innerHTML, model text via `textContent` only, iOS visualViewport handling); `cb-` class prefix; visible "Asistente IA" label (EU AI Act Art. 50); reads the page's theme vars so both themes stay in sync
 - `dev/server.mjs` — local harness emulating the Vercel Function; `KNOWLEDGE_PATH` env var can point it at a fixture
 
