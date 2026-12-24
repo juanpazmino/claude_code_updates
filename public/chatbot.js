@@ -20,7 +20,7 @@
     error: "I'm not available right now. Try again in a moment.",
   };
 
-  var URL_SPLIT = /(https?:\/\/[^\s)>\]"']+)/g;
+  var URL_SPLIT = /(https?:\/\/[^\s)>[\]"']+)/g;
   // Labeled link from the model: [Title](https://...). Bounded label, no
   // line breaks; the URL admits no spaces or ')'.
   var MD_LINK = /\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)/g;
@@ -152,9 +152,9 @@
 
   // Segment with no labeled links: bare URLs become hyperlinks, rest is text.
   function renderPlainSegment(div, text) {
-    text.split(URL_SPLIT).forEach(function (part) {
+    text.split(URL_SPLIT).forEach(function (part, i) {
       if (!part) return;
-      if (part.indexOf('http') === 0) appendLink(div, part);
+      if (i % 2) appendLink(div, part); // split() puts matched URLs at the odd positions
       else div.appendChild(document.createTextNode(part));
     });
   }
@@ -172,12 +172,18 @@
     if (last < fullText.length) renderPlainSegment(div, fullText.slice(last));
   }
 
+  // The server appends this mark when it fails. Only the end counts: removing it
+  // mid-text would join its neighbours into a URL the server never checked.
+  function stripError(text) {
+    return text.replace(/\n\[\[ERROR\]\]$/, '');
+  }
+
   // The model is told not to use markdown but sometimes does: **bold** and
   // "# headings" become <strong> instead of showing their marks.
   function renderBotText(div, fullText) {
     div.textContent = '';
     fullText
-      .replace(/^#{1,6} +(.+)$/gm, function (_, h) { return '**' + h.replace(/\*\*/g, '') + '**'; })
+      .replace(/^#{1,6} +(.+)$/gm, function (_, h) { return '**' + h.replace(/\*\*/g, '\u200B') + '**'; })
       .split(/\*\*([^\n]+?)\*\*/)
       .forEach(function (part, i) {
         // split() puts the captured bold text at the odd positions
@@ -240,15 +246,15 @@
           var chunk = decoder.decode(r.value, { stream: true });
           full += chunk;
           if (!div) { typing.remove(); div = addMsg('bot', ''); }
-          renderBotText(div, full.replace('[[ERROR]]', ''));
+          renderBotText(div, stripError(full));
           msgs.scrollTop = msgs.scrollHeight;
           return pump();
         });
       }
       return pump().then(function (full) {
         typing.remove();
-        if (full.indexOf('[[ERROR]]') !== -1) {
-          var visible = full.replace('[[ERROR]]', '').trim();
+        if (stripError(full) !== full) {
+          var visible = stripError(full).trim();
           if (div) div.remove();
           if (visible) { div = addMsg('bot', ''); renderBotText(div, visible); state.messages.push({ role: 'assistant', content: visible }); save(); }
           showError();
