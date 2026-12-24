@@ -23,7 +23,7 @@
   var URL_SPLIT = /(https?:\/\/[^\s)>[\]"']+)/g;
   // Labeled link from the model: [Title](https://...). Bounded label, no
   // line breaks; the URL admits no spaces or ')'.
-  var MD_LINK = /\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)/g;
+  var MD_LINK = /\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)>[\]"']+)\)/g;
 
   // ── Session state (survives navigation, dies with the tab) ──
   var state;
@@ -183,7 +183,7 @@
   function renderBotText(div, fullText) {
     div.textContent = '';
     fullText
-      .replace(/^#{1,6} +(.+)$/gm, function (_, h) { return '**' + h.replace(/\*\*/g, '\u200B') + '**'; })
+      .replace(/^#{1,6} +(.+)$/gm, function (_, h) { return '**' + h.replace(/\*\*/g, '\u200A') + '**'; })
       .split(/\*\*([^\n]+?)\*\*/)
       .forEach(function (part, i) {
         // split() puts the captured bold text at the odd positions

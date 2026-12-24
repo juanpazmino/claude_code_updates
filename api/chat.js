@@ -108,7 +108,8 @@ ${KNOWLEDGE_BLOCK}`;
 // ── URL belt ───────────────────────────────────────────────────────────
 // No URL outside KNOWLEDGE ever reaches the client. A disallowed link loses
 // its URL but keeps its label as plain text, so the answer still reads whole.
-const LINK_OR_URL = /\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]*)\)|https?:\/\/[^\s)>[\]"']*/g;
+// The URL characters here must match URL_SPLIT and MD_LINK in public/chatbot.js.
+const LINK_OR_URL = /\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)>[\]"']*)\)|https?:\/\/[^\s)>[\]"']*/g;
 // A link or URL still being typed at the end of the stream: wait for the rest.
 const UNFINISHED = /(?:\[[^\]\n]{0,200}(?:\](?:\([^\s)]*)?)?|https?:\/\/[^\s)>[\]"']*|h(?:t(?:t(?:ps?(?::\/?)?)?)?)?)$/;
 
@@ -118,8 +119,9 @@ function dropUnknownLinks(text) {
     if (label?.includes('://')) return ' ';
     const target = (url ?? match).replace(/[.,;:]+$/, '');
     if (ALLOWED_URLS.has(target)) return match;
-    // Zero-width spaces keep the label from joining its neighbours into a new URL.
-    return label ? `\u200B${label}\u200B` : ' ';
+    // No brackets, and hair spaces around (they end a URL, unlike U+200B): the label must not join its
+    // neighbours into a new URL or a new link.
+    return label ? `\u200A${label.replace(/[[\]]/g, '')}\u200A` : ' ';
   });
 }
 
