@@ -5325,5 +5325,103 @@
     "description": "Anthropic is speedrunning the \"trust\" problem",
     "source": "Hacker News",
     "date": "2026-12-23"
+  },
+  {
+    "url": "https://www.chaseai.io/blog/build-3d-websites-claude-3d-builds",
+    "title": "How to Build 3D Websites with Claude 3D Builds and Opus 5.6",
+    "description": "How to Build 3D Websites with Claude 3D Builds and Opus 5.6",
+    "source": "Chase AI Blog",
+    "date": "2026-12-24"
+  },
+  {
+    "url": "https://www.chaseai.io/blog/opus-5-5-vs-gemini-helium-vs-deepseek-4-1-flash",
+    "title": "Claude Opus 5.5 vs Gemini Helium vs DeepSeek 4.1 Flash",
+    "description": "Claude Opus 5.5 vs Gemini Helium vs DeepSeek 4.1 Flash",
+    "source": "Chase AI Blog",
+    "date": "2026-12-24"
+  },
+  {
+    "url": "https://github.com/anthropics/claude-code/releases/tag/v2.1.358",
+    "title": "v2.1.358",
+    "description": "## What's changed\n\n- Windows: Improved auto mode to check an `rm` in Git Bash whose target isn't written out, such as `cd out && rm -rf *`, instead of\u2026",
+    "source": "GitHub Releases",
+    "date": "2026-12-24"
+  },
+  {
+    "url": "https://claude.com/changelog/structured-outputs-v2",
+    "title": "Structured outputs change on Claude Opus 5.6 and Claude Sonnet 5.6",
+    "description": "Structured outputs no longer guarantee a schema match on Claude Opus 5.6 and Claude Sonnet 5.6, so update your app before you switch models.",
+    "source": "Claude Release Notes",
+    "date": "2026-12-24"
+  },
+  {
+    "url": "https://claude.com/changelog/thinking-summaries-no-longer-stream",
+    "title": "Thinking summaries no longer stream on Claude Opus 5.6 and Claude Sonnet 5.6",
+    "description": "On Claude Opus 5.6 and Claude Sonnet 5.6, each summary of Claude's thinking now arrives all at once.",
+    "source": "Claude Release Notes",
+    "date": "2026-12-24"
+  },
+  {
+    "url": "https://news.ycombinator.com/item?id=51034514",
+    "title": "Anthropic filed patent applications for 8 of Claude's 270 biological conjectures",
+    "description": "Anthropic filed patent applications for 8 of Claude's 270 biological conjectures",
+    "source": "Hacker News",
+    "date": "2026-12-24"
+  },
+  {
+    "url": "https://news.ycombinator.com/item?id=51022703",
+    "title": "Claude 5.6 kills guaranteed JSON outputs and bills you when it fails",
+    "description": "Claude 5.6 kills guaranteed JSON outputs and bills you when it fails",
+    "source": "Hacker News",
+    "date": "2026-12-24"
+  },
+  {
+    "url": "https://news.ycombinator.com/item?id=51025030",
+    "title": "Tell HN: Anthropic doesn't need you forever",
+    "description": "Tell HN: Anthropic doesn't need you forever",
+    "source": "Hacker News",
+    "date": "2026-12-24"
+  },
+  {
+    "url": "https://news.ycombinator.com/item?id=51023360",
+    "title": "Anthropic removed criticism of the company from Claude's pretraining data [pdf]",
+    "description": "Anthropic removed criticism of the company from Claude's pretraining data [pdf]",
+    "source": "Hacker News",
+    "date": "2026-12-24"
+  },
+  {
+    "url": "https://news.ycombinator.com/item?id=51012824",
+    "title": "Anthropic makes data retention mandatory on all Claude plans",
+    "description": "Anthropic makes data retention mandatory on all Claude plans",
+    "source": "Hacker News",
+    "date": "2026-12-24"
+  },
+  {
+    "url": "https://www.youtube.com/shorts/0oe__zdxjPc",
+    "title": "If You Want To Edit With Claude, You Must Do This",
+    "description": "If You Want To Edit With Claude, You Must Do This",
+    "source": "Chase AI YouTube",
+    "date": "2026-12-25"
+  },
+  {
+    "url": "https://www.youtube.com/shorts/8_h3-uCBicQ",
+    "title": "Building A Claude OS Is Easy (6 Steps)",
+    "description": "Building A Claude OS Is Easy (6 Steps)",
+    "source": "Chase AI YouTube",
+    "date": "2026-12-25"
+  },
+  {
+    "url": "https://news.ycombinator.com/item?id=51050528",
+    "title": "Ask HN: Does Anthropic use opted-out Claude traces to build RL environments?",
+    "description": "Ask HN: Does Anthropic use opted-out Claude traces to build RL environments?",
+    "source": "Hacker News",
+    "date": "2026-12-26"
+  },
+  {
+    "url": "https://news.ycombinator.com/item?id=51044527",
+    "title": "A Biologist on Collaborating with Anthropic on the Claude Conjectures",
+    "description": "A Biologist on Collaborating with Anthropic on the Claude Conjectures",
+    "source": "Hacker News",
+    "date": "2026-12-26"
   }
 ]
