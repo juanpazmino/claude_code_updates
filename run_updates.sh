@@ -8,6 +8,15 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LOG_FILE="$SCRIPT_DIR/updates.log"
 VENV="$SCRIPT_DIR/.venv/bin/activate"
 
+# One run at a time, so subscribers never get two emails: the script relaunches itself
+# holding a lock. macOS frees it when the run ends, even after a crash. 75 = lock taken.
+if [ -z "$DIGEST_LOCKED" ]; then
+    DIGEST_LOCKED=1 /usr/bin/lockf -k -s -t 0 "$SCRIPT_DIR/.run-lock.log" /bin/bash "$SCRIPT_DIR/run_updates.sh"
+    STATUS=$?
+    [ "$STATUS" -eq 75 ] && echo "$(date): Another run is in progress — this one does nothing" >> "$LOG_FILE"
+    exit "$STATUS"
+fi
+
 echo "$(date): Starting Claude Code Daily Digest" >> "$LOG_FILE"
 
 source "$VENV"
