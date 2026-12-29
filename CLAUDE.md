@@ -2,7 +2,7 @@
 
 ## Brand Anchor
 
-Before any design or copy work, read `/Users/coding/Desktop/AI_consultant/BRAND.md`.
+Before any design or copy work, read the brand guide, `BRAND.md`. It lives outside this repo; its location is in `CLAUDE.local.md` (not versioned).
 All color tokens, typography, and the mathematical motif defined there are non-negotiable.
 Do not derive them from this file or from memory.
 
@@ -165,7 +165,7 @@ python email_template.py                # Render email_sample.html for review on
 ## Important Notes
 
 - `ANTHROPIC_API_KEY` must be set in `.env` — see `.env.example`; the pipeline will fail without it
-- Scheduled via **LaunchAgent** `~/Library/LaunchAgents/com.juanpazmino.claudedigest.plist` — daily at 12:00, launches `run_updates.sh` *through the AI_consultant venv Python* (that binary holds the TCC Desktop permission; `/bin/bash` launched directly by launchd is blocked — the reason the first LaunchAgent failed silently). Pipeline output stays in `updates.log`; the agent discards stdout (the `tee` would duplicate it) and sends only stderr to `.launchd.log`, so a non-empty `.launchd.log` means a launch-level failure (TCC, paths, venv). Replaced the Automator + Calendar trigger (`ClaudeDigest.app`) on 2026-10-06 after the Calendar event vanished without warning (no runs Oct 2–5); first unattended run verified 2026-10-07 12:00 (exit 0, email sent). Check health with `launchctl print gui/$(id -u)/com.juanpazmino.claudedigest | grep -E "runs|last exit"`.
+- Scheduled via a macOS **LaunchDaemon** (since 2026-12-29) — a system service that runs as a normal user, never as root, even when nobody is logged in to that account. It calls `daily.py` at 12:00, at boot and every 30 minutes; `daily.py` launches `run_updates.sh` only if it is past 12:00, today's email has not gone out (`.email_sent.json`) and today has not been attempted yet (`.last_attempt.log`): one attempt per day. It replaced a LaunchAgent, which only runs inside a login session: after a reboot into another account, the noon run never happened. Keep the project out of Desktop, Documents and Downloads: macOS (TCC) protects them from background jobs. Pipeline output stays in `updates.log`; a non-empty `.launchd.log` means a launch-level failure. Service name, health check, installer and rollback are in `CLAUDE.local.md`.
 - The summarizer prompt explicitly separates features vs news — if categorization is wrong, adjust the prompt in `summarizer_v2.py`
 - GitHub Releases body content (up to 2000 chars) is passed to the LLM; the prompt instructs the LLM to name the most notable feature/fix, never the version number
 - Releases whose whole note is "Bug fixes and reliability improvements" are dropped before selection (`_is_empty_release()`), logged in `updates.log` and never archived in `knowledge.json`
